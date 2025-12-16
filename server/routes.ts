@@ -1,16 +1,226 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { insertJobSchema, VARIANT_PRESETS } from "@shared/schema";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+
+const uploadDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      cb(null, uploadDir);
+    },
+    filename: (req, file, cb) => {
+      const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+      cb(null, uniqueSuffix + path.extname(file.originalname));
+    },
+  }),
+  limits: {
+    fileSize: 100 * 1024 * 1024,
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = ["audio/mpeg", "audio/wav", "audio/mp3", "audio/ogg", "audio/flac", "audio/x-wav", "audio/wave"];
+    if (allowedTypes.includes(file.mimetype) || file.mimetype.startsWith("audio/")) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only audio files are allowed"));
+    }
+  },
+});
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  await setupAuth(app);
+  registerAuthRoutes(app);
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/jobs", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      const jobs = await storage.getJobsByUserId(userId);
+      res.json(jobs);
+    } catch (error) {
+      console.error("Error fetching jobs:", error);
+      res.status(500).json({ message: "Failed to fetch jobs" });
+    }
+  });
+
+  app.get("/api/jobs/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const job = await storage.getJob(req.params.id);
+      
+      if (!job) {
+        return res.status(404).json({ message: "Job not found" });
+      }
+      
+      if (job.userId !== userId) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+      
+      res.json(job);
+    } catch (error) {
+      console.error("Error fetching job:", error);
+      res.status(500).json({ message: "Failed to fetch job" });
+    }
+  });
+
+  app.post("/api/jobs", isAuthenticated, upload.any(), async (req: any, res: Response) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const { mode, title, prompt, voiceConsent } = req.body;
+      const files = req.files as Express.Multer.File[];
+
+      const job = await storage.createJob({
+        userId,
+        mode: mode || "freestyle_upload",
+        title: title || "Untitled Track",
+        prompt: prompt || null,
+        status: "pending",
+        progress: 0,
+        currentStep: "Initializing",
+      });
+
+      if (files && files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const roleKey = `role_${i}`;
+          const role = req.body[roleKey] || "vocal";
+          
+          await storage.createInputTrack({
+            jobId: job.id,
+            fileName: file.originalname,
+            filePath: file.path,
+            fileSize: file.size,
+            role,
+          });
+        }
+      }
+
+      if (voiceConsent === "true") {
+        await storage.createVoiceConsent({
+          userId,
+          consentGiven: true,
+          consentTimestamp: new Date(),
+          consentText: "User consented to voice analysis for AI adlibs and harmonies.",
+        });
+      }
+
+      simulateJobProcessing(job.id);
+
+      res.status(201).json(job);
+    } catch (error) {
+      console.error("Error creating job:", error);
+      res.status(500).json({ message: "Failed to create job" });
+    }
+  });
+
+  app.get("/api/jobs/:id/variants", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const job = await storage.getJob(req.params.id);
+      
+      if (!job) {
+        return res.status(404).json({ message: "Job not found" });
+      }
+      
+      if (job.userId !== userId) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      const variants = await storage.getOutputVariantsByJobId(req.params.id);
+      res.json(variants);
+    } catch (error) {
+      console.error("Error fetching variants:", error);
+      res.status(500).json({ message: "Failed to fetch variants" });
+    }
+  });
+
+  app.delete("/api/jobs/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      const job = await storage.getJob(req.params.id);
+      
+      if (!job) {
+        return res.status(404).json({ message: "Job not found" });
+      }
+      
+      if (job.userId !== userId) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      await storage.deleteInputTracksByJobId(req.params.id);
+      await storage.deleteOutputVariantsByJobId(req.params.id);
+      await storage.deleteJob(req.params.id);
+
+      res.json({ message: "Job deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting job:", error);
+      res.status(500).json({ message: "Failed to delete job" });
+    }
+  });
 
   return httpServer;
+}
+
+async function simulateJobProcessing(jobId: string) {
+  const steps = [
+    { status: "uploading", step: "Uploading files", progress: 10, duration: 1000 },
+    { status: "analyzing", step: "Analyzing audio", progress: 25, duration: 2000 },
+    { status: "separating", step: "Separating stems", progress: 45, duration: 3000 },
+    { status: "processing", step: "Processing vocals", progress: 65, duration: 2500 },
+    { status: "mastering", step: "Mastering variants", progress: 85, duration: 2000 },
+    { status: "exporting", step: "Exporting files", progress: 95, duration: 1500 },
+  ];
+
+  let logs = "[" + new Date().toISOString() + "] Job started\n";
+
+  for (const step of steps) {
+    await new Promise(resolve => setTimeout(resolve, step.duration));
+    logs += `[${new Date().toISOString()}] ${step.step}...\n`;
+    
+    await storage.updateJob(jobId, {
+      status: step.status as any,
+      currentStep: step.step,
+      progress: step.progress,
+      logs,
+    });
+  }
+
+  logs += `[${new Date().toISOString()}] Creating output variants...\n`;
+
+  for (const [variantType, preset] of Object.entries(VARIANT_PRESETS)) {
+    await storage.createOutputVariant({
+      jobId,
+      variantType: variantType as any,
+      lufsValue: preset.targetLufs,
+      truePeak: -1,
+    });
+    logs += `[${new Date().toISOString()}] Created ${preset.name} variant (${preset.targetLufs} LUFS)\n`;
+  }
+
+  logs += `[${new Date().toISOString()}] Job completed successfully\n`;
+
+  await storage.updateJob(jobId, {
+    status: "completed",
+    currentStep: "Complete",
+    progress: 100,
+    completedAt: new Date(),
+    logs,
+  });
 }
