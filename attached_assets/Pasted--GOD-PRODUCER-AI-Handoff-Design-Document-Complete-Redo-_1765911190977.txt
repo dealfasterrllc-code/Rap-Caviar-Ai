@@ -1,0 +1,334 @@
+# GOD-PRODUCER — AI Handoff Design Document (Complete Redo)
+
+> Purpose: a comprehensive, implementation-ready AI handoff document for the GOD-PRODUCER end-to-end audio production pipeline. This version is a complete redo and expansion intended for an engineering AI agent or team to pick up and implement, test, and operate the system. It is intentionally focused on clarity, traceability, failure modes, and measurable acceptance criteria.
+
+---
+
+## Executive summary
+
+GOD-PRODUCER is an end-to-end audio processing pipeline that turns user-supplied audio (mixed songs, rough vocal recordings, stems) into a set of mastered variants suitable for streaming and release. The pipeline is designed to be resilient in diverse runtime environments (Colab, Linux CLI, container), provide conservative automated improvements (denoising, high-pass filtering, de-essing, pitch correction when necessary), perform midrange LUFS-based balance to keep vocals audible while preserving the instrumentals the user prefers, and emit detailed diagnostics for every run.
+
+This document describes the architecture, module-level behavior, decision rules, diagnostics, testing strategy, deployment considerations, and a prioritized roadmap. It is written for an AI developer/engineer who will implement, operate, and iterate on the system. No code is included here — this is strictly a design and operational playbook.
+
+---
+
+## Goals and non-goals
+
+### Primary goals
+
+1. Robustness: the pipeline should never fail silently; every step writes diagnostic JSON/log files and recovers where possible.
+2. Audibility: prioritize consistent vocal presence — ensure vocals are clearly present in mixes even when the source vocal is low-level or muffled.
+3. Conservative enhancement: avoid over-processing. Autotune and heavy effects must be applied only when the decision engine indicates a meaningful quality gain.
+4. Transparency: all decisions should be explainable and reproducible; store the parameters and intermediate artifacts for analysis.
+5. Deployability: support Colab and CLI workflows as first-class environments; provide reproducible containerization guidance.
+
+### Non-goals (for now)
+
+* Real-time low-latency operation (not required).
+* Cloud-hosted audio model APIs (all processing is local unless explicitly added later).
+* Heavy ML model training — the pipeline uses existing open-source models/tools where needed.
+
+---
+
+## High-level system overview
+
+**Primary flow**:
+
+1. Ingest user audio files (single mixed file or directory of files).
+2. Normalize formats and sample rate; detect any user-provided secondary beat files, adlibs, or reference tracks.
+3. Optionally run Demucs stem separation (safe wrapper). If separation succeeds, gather stems; else work with the original mixed file and user-provided secondaries.
+4. Choose the best vocal and instrumental stems using filename heuristics and signal features.
+5. Preprocess vocals: denoise (optional), apply HPF, de-ess; produce diagnostics for each step.
+6. Analyze pitch fidelity and decide whether to apply autotune. If applied, use the best available method (psola → pyworld → conservative librosa fallback).
+7. Detect hooks and generate proposal phrases (optional pyworld tuning).
+8. Remix vocals over instrumental; insert adlibs; perform midrange LUFS auto-balance with demasking and conservative gains.
+9. Master variants (Authentic / Hybrid / Polished / Raw / Club + Hook variants) using pyloudnorm + ffmpeg loudnorm when available.
+10. Export WAV/MP3 variants, package artifacts, and provide `final_summary.json` with actionable diagnostics.
+
+Each stage writes machine-readable logs (JSON and text) so a downstream AI/engineer can inspect the run, reproduce issues, and adapt thresholds.
+
+---
+
+## Key design decisions and rationales
+
+1. **Safe lazy imports + optional heavy installs**: Many audio ML packages (Demucs, pyworld) are heavy and can conflict with system libraries. We require a minimal baseline (librosa, soundfile) and only attempt heavier installs if the user enables `--install-optional`. This avoids breaking environments by default.
+
+2. **LUFS length padding & RMS fallback**: The LUFS block-size error is common with very short clips. To avoid failing the pipeline, we will pad audio shorter than `MIN_AUDIO_SECONDS_FOR_LUFS` for measurement, and if pyloudnorm isn't available, compute an RMS dB fallback. This guarantees the auto-balance step always produces a numeric result.
+
+3. **Conservative autotune decision engine**: Use `librosa.pyin` to compute F0 and derive metrics: median MIDI pitch, mean absolute deviation from nearest semitone, and fraction of frames with large error. Only apply pitch correction when those metrics exceed tunable thresholds — this prevents over-application on expressive vocals.
+
+4. **Preserve instrumentals while raising vocals**: Users expressed a preference that instrumentals sound loud and authentic. The auto-balance algorithm prefers small vocal boosts and localized demasking of the instrumental where the vocal energy is strong, rather than global instrumental attenuation.
+
+5. **Diagnostics-first approach**: Because environment differences cause many runtime surprises (e.g., whisper module mismatch, numpy version conflicts), every potentially fragile step writes diagnostic output to be used for debugging and adaptive decision making.
+
+---
+
+## Module-by-module specification
+
+### A. Dependency manager (safe_import, pip_install)
+
+**Responsibilities**:
+
+* Provide `safe_import(module_name, pip_name=None, attr=None)` that tries `importlib.import_module` and, on failure, optionally runs pip install once and retries. Log every attempt and outcome.
+* Provide `pip_install(pkgs)` wrapper that logs pip output.
+
+**Behavioral rules**:
+
+* Do not force-upgrade core numeric libs if they are already installed unless absolutely necessary — prefer pinning `librosa==0.11.0` which works across many setups.
+* When `--install-optional` is used, attempt heavy installs and update capability `flags` accordingly.
+
+**Diagnostics**: `dependency_install_log.txt` and boolean flags map in `final_summary.json`.
+
+---
+
+### B. Ingest & normalize
+
+**Inputs**: single file or directory.
+
+**Outputs**: normalized WAVs in `WORK` folder and metadata: `primary_norm`, `provided_beat_norm`, `user_adlibs`, `voice_ref`.
+
+**Rules**:
+
+* Use `pydub` for format conversion and resampling to `SAMPLE_RATE`.
+* Detect adlibs, voice_ref, and references based on filename tokens ("adlib", "voice_ref", "ref", etc.).
+
+**Errors**: If file cannot be read or is zero-length, skip and log; abort if no valid audio found.
+
+---
+
+### C. Stem separation (Demucs wrapper)
+
+**Behavior**:
+
+* Run `demucs.separate` via subprocess to avoid importing heavy packages directly.
+* Capture stdout/stderr and write `demucs_log.txt`.
+* After completion, scan output directory for candidate stems (vocal files, no_vocals, etc.).
+
+**Fallback**: If Demucs is not available or fails, mark `flags['demucs']=False` and proceed with normalized inputs.
+
+---
+
+### D. Stem selection (choose_vocals_and_instr)
+
+**Algorithm**:
+
+1. If `provided_beat` exists, prefer it for instrumental.
+2. Search filenames for vocal indicators ("voc", "vox", "vocal", "voice").
+3. If none, compute `band_energy_ratio` (midrange 300–3000Hz) and pick file with highest ratio as vocal candidate.
+4. Validate using `low_freq_energy` (low energy implies not the bass-heavy instrumental). If sanity fails, attempt to pick alternate candidates.
+
+**Outputs**: `vocals_path`, `instrumental_path`, and `selection_diagnostics.json` with the selection rationale.
+
+---
+
+### E. Vocal preprocess — denoise, HPF, de-ess
+
+**Denoise** (optional):
+
+* Use `noisereduce` if available. Choose a short initial segment as `y_noise`. Use conservative `prop_decrease` to avoid unnatural artifacts.
+
+**HPF**:
+
+* Use a 1st-order Butterworth highpass at ~80 Hz applied zero-phase with `filtfilt` to remove rumble.
+
+**De-ess**:
+
+* Prefer `pedalboard.DeEsser` if available (quality and convenience). If not, use spectral de-essing that attenuates STFT bins in the 6–9kHz band by ~2–3 dB and reconstructs with istft.
+
+**Outputs**: `vocals_hp_deess.wav` and a boolean indicating pedalboard usage.
+
+---
+
+### F. Pitch analysis & autotune decision engine
+
+**Metrics computed**:
+
+* `voiced_frames`: count of frames with detected F0.
+* `f0_midi_med`: median MIDI pitch across voiced frames.
+* `mean_abs_error_semitones`: mean distance from nearest semitone.
+* `frac_large_err`: fraction of voiced frames with error > 0.5 semitone.
+
+**Decision logic**:
+
+* Apply autotune if either `mean_abs_error_semitones > AUTOTUNE_SEMITONE_THRESHOLD` or `frac_large_err > AUTOTUNE_OUTLIER_FRAC`.
+
+**Tuneable parameters**: `AUTOTUNE_SEMITONE_THRESHOLD` (default 0.15), `AUTOTUNE_OUTLIER_FRAC` (default 0.05), `strength` in resynthesis (default 0.6).
+
+**Diagnostics**: Save `pitch_metrics.json` with all computed stats and the decision.
+
+---
+
+### G. Autotune implementations (fallback chain)
+
+Order of preference:
+
+1. **PSOLA** — high-quality local pitch modification. Try `psola.vocode` or equivalent.
+2. **WORLD (pyworld)** — harvest F0, compute spectrograms, resynthesize with modified F0.
+3. **Librosa pitch_shift** — conservative global shift fallback.
+
+**Preserve formants**: prefer pyworld or PSOLA; if using librosa, keep shifts small and document that formants will be altered.
+
+**Diagnostics**: record method used and a short summary of the correction applied.
+
+---
+
+### H. Hook detection and proposals
+
+**Algorithm**:
+
+* Split vocal waveform into voiced intervals with `librosa.effects.split`.
+* Score segments by energy, MFCC-based similarity, repetition across song, and rhythm alignment to onsets.
+* Deduplicate by cosine similarity and keep top-K canonical hooks.
+
+**Optional**: use pyworld to create tuned phrase proposals for substitution.
+
+**Outputs**: `hook_candidates.json`, `proposals_log.json`.
+
+---
+
+### I. Remixing, Adlibs, and Auto-balance
+
+**Remix**:
+
+* Overlay processed vocal onto instrumental. Apply a mild default gain to vocals (+1.5 dB) and slight attenuation to instrumental (-1.5 dB) as a starting point.
+* Insert user adlibs or gTTS-generated adlibs at strategic onset times.
+
+**Auto-balance**:
+
+* Measure midrange loudness (300–3,000 Hz) for vocals and instrumentals using pyloudnorm if available; otherwise use RMS.
+* Calculate required adjustments and run an iterative loop (up to `BALANCE_MAX_ITERS`) that:
+
+  * Tests for poor SNR and applies dynamic demasking (local attenuation of instrumental during vocal energy peaks).
+  * Applies small vocal gains (bounded by `MAX_VOCAL_BOOST_DB`) and minor instrumental attenuation (bounded by `MAX_INST_ATTEN_DB`).
+* Prefer localized demasking over global attenuation when possible.
+
+**Diagnostics**: `balance_diag.json` with iteration history and final metrics.
+
+---
+
+### J. Mastering & variant export
+
+**Variant presets & goals**:
+
+* Authentic: LUFS target -14, natural chains.
+* Hybrid: LUFS -12, subtle doubling and shelf EQ.
+* Polished: LUFS -9, stronger processing and possible chorus.
+* Raw: LUFS -16, minimal processing.
+* Club: LUFS -8, punchier chain.
+
+**Master chain**:
+
+* Use pyloudnorm Meter to measure integrated loudness and compute gain. If pyloudnorm not available, compute RMS-based gain.
+* If ffmpeg present, run `ffmpeg -af loudnorm=I=<target>:TP=-1.0:LRA=7` to approximate loudness normalization and control true peak.
+* Clip-safety: ensure final signal clipped to [-0.999, 0.999].
+
+**Outputs**: WAV and MP3 (320 kbps) files for each variant, hook-focused variants, `FINAL_ARTIFACTS.zip` and `final_summary.json`.
+
+---
+
+## Diagnostics, observability, and runbooks
+
+### Core diagnostic files (produced on every successful run)
+
+* `selection_diagnostics.json` — initial stem selection rationale.
+* `demucs_log.txt` — Demucs stdout/stderr (if used).
+* `hook_candidates.json` — detected hooks.
+* `proposals_log.json` — created proposals.
+* `balance_diag.json` — auto-balance iterations and decisions.
+* `final_summary.json` — run summary including flags, produced files, timestamps, and short transcript (if Whisper ran).
+* `FINAL_ARTIFACTS.zip` — packaged outputs.
+
+### Fatal errors
+
+* On unrecoverable exceptions write `fatal_error.json` containing traceback, environment details (python, pip list snippet), and list of produced artifacts so far.
+
+### Quick runbook for common failures
+
+* **Whisper: no load_model attribute** — this commonly means a different `whisper` package was installed. Recommend `pip install git+https://github.com/openai/whisper.git` or using the packaged `openai-whisper` distribution. Also encourage running in a clean venv.
+
+* **LUFS block size errors** — check `measure_midrange_lufs` padding behavior; if audio is legitimately short (<0.5 s), expect RMS fallback. If audio is longer, ensure pyloudnorm version is compatible.
+
+* **NumPy version conflicts** — recommend using a clean virtualenv or container with pinned versions; document which numpy versions are tested and proven compatible.
+
+---
+
+## Testing & QA
+
+1. **Unit tests**: safe_import, safe_stft, band_energy_ratio, low_freq_energy, measure_midrange_lufs.
+2. **Integration tests**: staged samples (clean full song, mixed single-file, muffled laptop vocal, short clip). Validate `final_summary.json` presence, and basic metric ranges (LUFS within expected target +/- 2 dB after mastering).
+3. **CI smoke**: run integration tests without optional heavy installs.
+4. **Optional nightly job**: run full optional flow (`--install-optional`) in an environment with network/GPU to validate Demucs/pyworld flows.
+5. **Human listening panel**: collect subjective ratings for initial model performance and tune thresholds.
+
+---
+
+## Acceptance criteria
+
+* The pipeline completes end-to-end (outputs exist) on the integration corpus in at least 95% of non-optional runs.
+* No LUFS fatal errors from short audio during the integration test set.
+* Autotune application rates and human preference to be reviewed — initial acceptance if destructive autotune events are <5% on a representative corpus.
+
+---
+
+## Roadmap & future improvements (prioritized)
+
+**Immediate (0–4 weeks)**:
+
+* Implement full diagnostics and improve messaging for Whisper and Demucs installation issues.
+* Add isolated dereverb spectral repair step for muffled vocals (research open-source tools).
+* Expand unit/integration test suite and CI smoke tests.
+
+**Near-term (1–3 months)**:
+
+* Improve adaptive demasking (learn per-track thresholds); collect telemetry to tune the demasking scalar.
+* Add optional web UI/preview audition system for variant selection.
+
+**Long-term (3–12 months)**:
+
+* Train or fine-tune a small regression model to predict optimal LUFS and vocal/instrument gains learned from a dataset of professional masters.
+* Integrate optional cloud-offload to use heavy models on demand when users want best-in-class separation.
+
+---
+
+## Appendices
+
+### Appendix A — Key configuration knobs (recommended defaults)
+
+* `SAMPLE_RATE = 44100`
+* `BIT_DEPTH = 'PCM_24'`
+* `MIN_AUDIO_SECONDS_FOR_LUFS = 0.5`
+* `AUTOTUNE_SEMITONE_THRESHOLD = 0.15`
+* `AUTOTUNE_OUTLIER_FRAC = 0.05`
+* `MAX_VOCAL_BOOST_DB = 8.0`
+* `MAX_INST_ATTEN_DB = 4.0`
+* `VOCAL_ATTEN_THRESHOLD_DB = -4.0`
+* `BALANCE_MAX_ITERS = 4`
+
+### Appendix B — Suggested Docker baseline
+
+* Base: `python:3.12-slim`
+* System packages: `ffmpeg libsndfile1 build-essential git` (installs may vary by distro)
+* Install baseline Python libs pinned: e.g. `librosa==0.11.0 soundfile pydub matplotlib pyloudnorm`.
+* Keep an `optional-requirements.txt` that can be installed in a separate step (Demucs, pyworld, psola, pedalboard, noisereduce).
+
+### Appendix C — Example `final_summary.json` schema
+
+```json
+{
+  "variants": {"Authentic": {"wav": "...", "mp3": "..."}, ...},
+  "hook_variants": {...},
+  "selection_diag": {...},
+  "balance_diag": {...},
+  "transcript": "...",
+  "flags": {"demucs": false, "whisper": false, ...},
+  "timestamp": 1690000000
+}
+```
+
+---
+
+## Closing remarks
+
+This redo expands the previous design into a full handoff document for an AI engineer or team. It emphasizes robust fallbacks, conservative application of pitch correction, and a loudness-first but vocals-prioritized balancing strategy. The diagnostic artifacts are designed to make debugging and iterative improvement straightforward.
+
+If you want this converted into a longer narrative-style 10,000+ word dossier (including chronological verbatim chat logs and every prompt/response), I can produce that as a follow-up; however the form above is optimized for immediate engineering handoff and operational clarity. If you prefer the verbatim transcript-style handoff, I will produce it next (it will be significantly longer and less engineering-focused).
