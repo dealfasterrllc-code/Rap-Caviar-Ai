@@ -18,16 +18,16 @@ async function fetchUser(): Promise<User | null> {
 }
 
 export function useAuth() {
-  const { data: user, isLoading } = useQuery<User | null>({
-    queryKey: ["/api/auth/user"],
-    queryFn: fetchUser,
-    retry: false,
-    staleTime: 1000 * 60 * 5, // 5 minutes
-  });
+  // For development, always return a dummy user
+  const dummyUser: User = {
+    id: "dev-user-12345",
+    username: "DevTester",
+    email: "tester@dev.com"
+  };
 
   return {
-    user,
-    isLoading,
-    isAuthenticated: !!user,
+    user: dummyUser,
+    isLoading: false,
+    isAuthenticated: true,
   };
 }

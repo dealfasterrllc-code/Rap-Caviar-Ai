@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GOD-PRODUCER verification_report",
+  "type": "object",
+  "required": ["mix_lufs","vocal_lufs","instr_rms","vocal_rms","instr_presence","snr_vocals_vs_instr_db"],
+  "properties": {
+    "mix_lufs": {"type":"number"},
+    "vocal_lufs": {"type":"number"},
+    "instr_rms": {"type":"number"},
+    "vocal_rms": {"type":"number"},
+    "instr_presence": {"type":"boolean"},
+    "snr_vocals_vs_instr_db": {"type":"number"},
+    "mix_mid_lufs": {"type":"number"},
+    "vocal_mid_lufs": {"type":"number"},
+    "true_peak_db": {"type":"number"}
+  }
+}

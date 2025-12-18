@@ -96,13 +96,11 @@ export default function Landing() {
               <Button 
                 size="lg" 
                 className="h-14 px-8 text-lg bg-gradient-to-r from-purple-500 via-pink-500 to-orange-400 hover:from-purple-600 hover:via-pink-600 hover:to-orange-500 text-white border-0 shadow-lg shadow-purple-500/25"
-                asChild
                 data-testid="button-get-started"
+                onClick={() => alert('Login disabled for Codespace development.')}
               >
-                <a href="/api/login">
-                  Start Creating Free
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </a>
+                Start Creating Free
+                <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button 
                 size="lg" 
@@ -214,13 +212,11 @@ export default function Landing() {
           <Button 
             size="lg" 
             className="h-14 px-10 text-lg bg-gradient-to-r from-purple-500 via-pink-500 to-orange-400 hover:from-purple-600 hover:via-pink-600 hover:to-orange-500 text-white border-0 shadow-lg shadow-purple-500/25"
-            asChild
             data-testid="button-cta-bottom"
+            onClick={() => alert('Login disabled for Codespace development.')}
           >
-            <a href="/api/login">
-              Get Started for Free
-              <Sparkles className="ml-2 h-5 w-5" />
-            </a>
+            Get Started for Free
+            <Sparkles className="ml-2 h-5 w-5" />
           </Button>
         </div>
       </section>

@@ -1,0 +1,8 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GOD-PRODUCER variants",
+  "type": "object",
+  "additionalProperties": {"type":"string"},
+  "description": "Mapping of variant name -> wav path",
+  "minProperties": 1
+}

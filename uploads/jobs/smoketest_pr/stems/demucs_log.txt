@@ -1,0 +1,58 @@
+Traceback (most recent call last):
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 82, in load_with_torchcodec
+    from torchcodec.decoders import AudioDecoder
+ModuleNotFoundError: No module named 'torchcodec'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 219, in <module>
+    main()
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 168, in main
+    wav = load_track(track, model.audio_channels, model.samplerate)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 38, in load_track
+    wav, sr = ta.load(str(track))
+              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/__init__.py", line 86, in load
+    return load_with_torchcodec(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 84, in load_with_torchcodec
+    raise ImportError(
+ImportError: TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.
+Selected model is a bag of 1 models. You will see that many progress bars per track.
+Separated tracks will be stored in /workspaces/Rap-Caviar-Ai/uploads/jobs/smoketest_pr/stems/htdemucs
+Separating track work/smoketest_pr/input/primary.wav
+Attempt 1: python -m demucs.separate --two-stems vocals -n htdemucs -o uploads/jobs/smoketest_pr/stems work/smoketest_pr/input/primary.wav
+Demucs attempt 1 failed: Command '['python', '-m', 'demucs.separate', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', 'uploads/jobs/smoketest_pr/stems', 'work/smoketest_pr/input/primary.wav']' returned non-zero exit status 1.
+Traceback (most recent call last):
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 82, in load_with_torchcodec
+    from torchcodec.decoders import AudioDecoder
+ModuleNotFoundError: No module named 'torchcodec'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 219, in <module>
+    main()
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 168, in main
+    wav = load_track(track, model.audio_channels, model.samplerate)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 38, in load_track
+    wav, sr = ta.load(str(track))
+              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/__init__.py", line 86, in load
+    return load_with_torchcodec(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 84, in load_with_torchcodec
+    raise ImportError(
+ImportError: TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.
+Selected model is a bag of 1 models. You will see that many progress bars per track.
+Separated tracks will be stored in /workspaces/Rap-Caviar-Ai/uploads/jobs/smoketest_pr/stems/htdemucs
+Separating track work/smoketest_pr/input/primary.wav
+Attempt 2: python -m demucs.separate --two-stems vocals -n htdemucs -o uploads/jobs/smoketest_pr/stems work/smoketest_pr/input/primary.wav
+Demucs attempt 2 failed: Command '['python', '-m', 'demucs.separate', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', 'uploads/jobs/smoketest_pr/stems', 'work/smoketest_pr/input/primary.wav']' returned non-zero exit status 1.

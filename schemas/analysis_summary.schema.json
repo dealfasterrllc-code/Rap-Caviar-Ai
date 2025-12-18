@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GOD-PRODUCER analysis_summary",
+  "type": "object",
+  "required": ["tempo_bpm","key","onsets","hook_candidates_count"],
+  "properties": {
+    "tempo_bpm": {"type":"number"},
+    "key": {"type":"string"},
+    "onsets": {"type":"array","items":{"type":"number"}},
+    "hook_candidates_count": {"type":"integer"},
+    "transcript": {"type":"string"}
+  }
+}
