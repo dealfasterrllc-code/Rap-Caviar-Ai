@@ -1,0 +1,19 @@
+numpy
+librosa==0.11.0
+soundfile==0.12.1
+pydub
+pyloudnorm
+scipy
+tqdm
+requests
+# Validation
+jsonschema
+# Optional heavy deps (install in GPU workers only)
+demucs==4.0.1
+git+https://github.com/openai/whisper.git
+noisereduce
+pedalboard==0.9.19
+fastapi
+uvicorn[standard]
+redis
+rq

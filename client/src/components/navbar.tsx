@@ -118,8 +118,8 @@ export function Navbar() {
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Button asChild className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0" data-testid="button-login">
-                <a href="/api/login">Sign In</a>
+              <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white border-0" data-testid="button-login" onClick={() => alert('Login disabled for Codespace development.')}>
+                Sign In
               </Button>
             )}
           </div>

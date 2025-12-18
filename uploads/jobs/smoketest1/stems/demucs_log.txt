@@ -1,0 +1,118 @@
+Downloading: "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th" to /home/codespace/.cache/torch/hub/checkpoints/955717e8-8726e21a.th
+  0%|          | 0.00/80.2M [00:00<?, ?B/s] 27%|██▋       | 21.9M/80.2M [00:00<00:00, 229MB/s] 72%|███████▏  | 57.6M/80.2M [00:00<00:00, 315MB/s]100%|██████████| 80.2M/80.2M [00:00<00:00, 315MB/s]
+Traceback (most recent call last):
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 82, in load_with_torchcodec
+    from torchcodec.decoders import AudioDecoder
+ModuleNotFoundError: No module named 'torchcodec'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 219, in <module>
+    main()
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 168, in main
+    wav = load_track(track, model.audio_channels, model.samplerate)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 38, in load_track
+    wav, sr = ta.load(str(track))
+              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/__init__.py", line 86, in load
+    return load_with_torchcodec(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 84, in load_with_torchcodec
+    raise ImportError(
+ImportError: TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.
+Selected model is a bag of 1 models. You will see that many progress bars per track.
+Separated tracks will be stored in /workspaces/Rap-Caviar-Ai/uploads/jobs/smoketest1/stems/htdemucs
+Separating track work/smoketest1/input/primary.wav
+Attempt 1: python -m demucs.separate --two-stems vocals -n htdemucs -o uploads/jobs/smoketest1/stems work/smoketest1/input/primary.wav
+Demucs attempt 1 failed: Command '['python', '-m', 'demucs.separate', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', 'uploads/jobs/smoketest1/stems', 'work/smoketest1/input/primary.wav']' returned non-zero exit status 1.
+Traceback (most recent call last):
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 82, in load_with_torchcodec
+    from torchcodec.decoders import AudioDecoder
+ModuleNotFoundError: No module named 'torchcodec'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 219, in <module>
+    main()
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 168, in main
+    wav = load_track(track, model.audio_channels, model.samplerate)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 38, in load_track
+    wav, sr = ta.load(str(track))
+              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/__init__.py", line 86, in load
+    return load_with_torchcodec(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 84, in load_with_torchcodec
+    raise ImportError(
+ImportError: TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.
+Selected model is a bag of 1 models. You will see that many progress bars per track.
+Separated tracks will be stored in /workspaces/Rap-Caviar-Ai/uploads/jobs/smoketest1/stems/htdemucs
+Separating track work/smoketest1/input/primary.wav
+Attempt 2: python -m demucs.separate --two-stems vocals -n htdemucs -o uploads/jobs/smoketest1/stems work/smoketest1/input/primary.wav
+Demucs attempt 2 failed: Command '['python', '-m', 'demucs.separate', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', 'uploads/jobs/smoketest1/stems', 'work/smoketest1/input/primary.wav']' returned non-zero exit status 1.
+Traceback (most recent call last):
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 82, in load_with_torchcodec
+    from torchcodec.decoders import AudioDecoder
+ModuleNotFoundError: No module named 'torchcodec'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 219, in <module>
+    main()
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 168, in main
+    wav = load_track(track, model.audio_channels, model.samplerate)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 38, in load_track
+    wav, sr = ta.load(str(track))
+              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/__init__.py", line 86, in load
+    return load_with_torchcodec(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 84, in load_with_torchcodec
+    raise ImportError(
+ImportError: TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.
+Selected model is a bag of 1 models. You will see that many progress bars per track.
+Separated tracks will be stored in /workspaces/Rap-Caviar-Ai/uploads/jobs/smoketest1/stems/htdemucs
+Separating track work/smoketest1/input/primary.wav
+Attempt 1: python -m demucs.separate --two-stems vocals -n htdemucs -o uploads/jobs/smoketest1/stems work/smoketest1/input/primary.wav
+Demucs attempt 1 failed: Command '['python', '-m', 'demucs.separate', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', 'uploads/jobs/smoketest1/stems', 'work/smoketest1/input/primary.wav']' returned non-zero exit status 1.
+Traceback (most recent call last):
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 82, in load_with_torchcodec
+    from torchcodec.decoders import AudioDecoder
+ModuleNotFoundError: No module named 'torchcodec'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 219, in <module>
+    main()
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 168, in main
+    wav = load_track(track, model.audio_channels, model.samplerate)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/demucs/separate.py", line 38, in load_track
+    wav, sr = ta.load(str(track))
+              ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/__init__.py", line 86, in load
+    return load_with_torchcodec(
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python/3.12.1/lib/python3.12/site-packages/torchaudio/_torchcodec.py", line 84, in load_with_torchcodec
+    raise ImportError(
+ImportError: TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.
+Selected model is a bag of 1 models. You will see that many progress bars per track.
+Separated tracks will be stored in /workspaces/Rap-Caviar-Ai/uploads/jobs/smoketest1/stems/htdemucs
+Separating track work/smoketest1/input/primary.wav
+Attempt 2: python -m demucs.separate --two-stems vocals -n htdemucs -o uploads/jobs/smoketest1/stems work/smoketest1/input/primary.wav
+Demucs attempt 2 failed: Command '['python', '-m', 'demucs.separate', '--two-stems', 'vocals', '-n', 'htdemucs', '-o', 'uploads/jobs/smoketest1/stems', 'work/smoketest1/input/primary.wav']' returned non-zero exit status 1.

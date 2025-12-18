@@ -12,6 +12,7 @@ export function redirectToLogin(toast?: (options: { title: string; description: 
     });
   }
   setTimeout(() => {
-    window.location.href = "/api/login";
+    // window.location.href = "/api/login";
+    alert('Login disabled for Codespace development.');
   }, 500);
 }

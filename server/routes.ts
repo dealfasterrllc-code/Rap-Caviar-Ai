@@ -39,15 +39,76 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  await setupAuth(app);
+// //   await setupAuth(app);
   registerAuthRoutes(app);
 
-  app.get("/api/jobs", isAuthenticated, async (req: any, res: Response) => {
+  app.post("/api/upload", upload.any(), async (req: any, res: Response) => {
     try {
-      const userId = req.user?.claims?.sub;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
+      const userId = "dev-user-12345";
+      const files = req.files as Express.Multer.File[];
+      const { title, prompt, voiceConsent } = req.body;
+
+      // Generate jobId
+      const jobId = `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      const jobDir = path.join(uploadDir, 'jobs', jobId);
+      const inputDir = path.join(jobDir, 'input');
+      fs.mkdirSync(inputDir, { recursive: true });
+
+      // Move files to input dir
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const roleKey = `role_${i}`;
+        const role = req.body[roleKey] || "vocal";
+        const newPath = path.join(inputDir, `${role}.${path.extname(file.originalname)}`);
+        fs.renameSync(file.path, newPath);
       }
+
+      // Create job.json
+      const jobJson = {
+        jobId,
+        title: title || "Untitled Track",
+        userId,
+        created_at: Math.floor(Date.now() / 1000),
+        status: "queued"
+      };
+      fs.writeFileSync(path.join(jobDir, 'job.json'), JSON.stringify(jobJson));
+
+      // Spawn worker
+      const { spawn } = require('child_process');
+      const workerCmd = ['python3', path.join(__dirname, 'god_producer_worker.py'), '--job', jobId];
+      const p = spawn(workerCmd[0], workerCmd.slice(1), { env: process.env, cwd: process.cwd(), detached: true });
+      const outLog = fs.createWriteStream(path.join(jobDir, 'worker_stdout.log'));
+      const errLog = fs.createWriteStream(path.join(jobDir, 'worker_stderr.log'));
+      p.stdout.pipe(outLog);
+      p.stderr.pipe(errLog);
+      p.unref();
+
+      res.status(202).json({ jobId });
+    } catch (error) {
+      console.error("Error uploading:", error);
+      res.status(500).json({ message: "Failed to upload" });
+    }
+  });
+
+  app.get("/api/job/:id/status", async (req: any, res: Response) => {
+    try {
+      const jobId = req.params.id;
+      const jobDir = path.join(uploadDir, 'jobs', jobId);
+      const jobJsonPath = path.join(jobDir, 'job.json');
+      if (!fs.existsSync(jobJsonPath)) {
+        return res.status(404).json({ message: "Job not found" });
+      }
+      const jobData = JSON.parse(fs.readFileSync(jobJsonPath, 'utf8'));
+      res.json(jobData);
+    } catch (error) {
+      console.error("Error fetching job status:", error);
+      res.status(500).json({ message: "Failed to fetch job status" });
+    }
+  });
+
+  app.get("/api/jobs", async (req: any, res: Response) => {
+    try {
+      const userId = "dev-user-12345";
       const jobs = await storage.getJobsByUserId(userId);
       res.json(jobs);
     } catch (error) {
@@ -56,18 +117,10 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/jobs/:id", isAuthenticated, async (req: any, res: Response) => {
+  app.get("/api/jobs/:id", async (req: any, res: Response) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = "dev-user-12345";
       const job = await storage.getJob(req.params.id);
-      
-      if (!job) {
-        return res.status(404).json({ message: "Job not found" });
-      }
-      
-      if (job.userId !== userId) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
       
       res.json(job);
     } catch (error) {
@@ -76,12 +129,10 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/jobs", isAuthenticated, upload.any(), async (req: any, res: Response) => {
+  app.post("/api/jobs", upload.any(), async (req: any, res: Response) => {
     try {
-      const userId = req.user?.claims?.sub;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
+      // For development, use dummy user
+      const userId = "dev-user-12345";
 
       const { mode, title, prompt, voiceConsent } = req.body;
       const files = req.files as Express.Multer.File[];
@@ -123,6 +174,17 @@ export async function registerRoutes(
 
       simulateJobProcessing(job.id);
 
+      // Instead of simulate, spawn worker
+      const { spawn } = require('child_process');
+      const workerCmd = ['python3', path.join(__dirname, 'god_producer_worker.py'), '--job', job.id];
+      const p = spawn(workerCmd[0], workerCmd.slice(1), { env: process.env, cwd: process.cwd(), detached: true });
+      const jobDir = path.join(uploadDir, 'jobs', job.id);
+      const outLog = fs.createWriteStream(path.join(jobDir, 'worker_stdout.log'));
+      const errLog = fs.createWriteStream(path.join(jobDir, 'worker_stderr.log'));
+      p.stdout.pipe(outLog);
+      p.stderr.pipe(errLog);
+      p.unref();
+
       res.status(201).json(job);
     } catch (error) {
       console.error("Error creating job:", error);
@@ -130,18 +192,10 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/jobs/:id/variants", isAuthenticated, async (req: any, res: Response) => {
+  app.get("/api/jobs/:id/variants", async (req: any, res: Response) => {
     try {
-      const userId = req.user?.claims?.sub;
+      const userId = "dev-user-12345";
       const job = await storage.getJob(req.params.id);
-      
-      if (!job) {
-        return res.status(404).json({ message: "Job not found" });
-      }
-      
-      if (job.userId !== userId) {
-        return res.status(403).json({ message: "Forbidden" });
-      }
 
       const variants = await storage.getOutputVariantsByJobId(req.params.id);
       res.json(variants);
